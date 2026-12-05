@@ -7,6 +7,7 @@ import { registrarAuditoria } from "@/src/lib/auditoria";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/app/api/auth/[...nextauth]/route";
 import { cookies } from "next/headers";
+import { validarPasswordFormal } from "@/src/lib/grammars/passwordGrammar";
 
 // Identifica al administrador con los dos métodos de sesión del prototipo.
 async function obtenerIdAdministrador(): Promise<number | null> {
@@ -31,8 +32,8 @@ async function obtenerIdAdministrador(): Promise<number | null> {
 }
 
 /**
- * --- GUARDAR / ACTUALIZAR CLIENTE ---
- * Maneja tanto la creación como la edición, incluyendo el hash de contraseña.
+- --- GUARDAR / ACTUALIZAR CLIENTE ---
+- Maneja tanto la creación como la edición, incluyendo el hash de contraseña.
  */
 export async function saveCliente(formData: FormData) {
   const id_cliente = formData.get("id_cliente") as string;
@@ -84,14 +85,18 @@ export async function saveCliente(formData: FormData) {
     return { success: false, message: "El ID del cliente no es válido." };
   }
 
-  // --- VALIDACIÓN DE CONTRASEÑA ---
+  // --- VALIDACIÓN FORMAL DE CONTRASEÑA (w ∈ S) ---
   if (!id_cliente || (password && password.length > 0)) {
-    if (
-      typeof password !== "string" ||
-      password.length < 8 ||
-      Buffer.byteLength(password, "utf8") > 72
-    ) {
-      return { success: false, message: "La contraseña debe tener al menos 8 caracteres y no superar 72 bytes." };
+    if (typeof password !== "string" || password.length === 0) {
+      return { success: false, message: "La contraseña es obligatoria." };
+    }
+
+    const evalFormal = validarPasswordFormal(password);
+    if (!evalFormal.valid) {
+      return {
+        success: false,
+        message: `Contraseña rechazada (w ∉ S): ${evalFormal.errores[0]}`,
+      };
     }
   }
 
@@ -149,9 +154,9 @@ export async function saveCliente(formData: FormData) {
 }
 
 /**
- * --- ENVIAR CLIENTE A PAPELERA ---
- * Conserva cliente, reseñas, likes, pedidos y ventas en sus tablas originales.
- * Guarda solo datos no sensibles como copia de visualización en la papelera.
+- --- ENVIAR CLIENTE A PAPELERA ---
+- Conserva cliente, reseñas, likes, pedidos y ventas en sus tablas originales.
+- Guarda solo datos no sensibles como copia de visualización en la papelera.
  */
 export async function deleteCliente(id_cliente: number) {
   if (!Number.isSafeInteger(id_cliente) || id_cliente <= 0) {

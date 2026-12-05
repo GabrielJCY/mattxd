@@ -2,16 +2,20 @@
 
 import { useState } from "react";
 import { saveCliente } from "../actions";
+import { validarPasswordFormal } from "@/src/lib/grammars/passwordGrammar";
 import { 
   Plus,
-  Mail, 
   Phone, 
   Lock, 
   CheckCircle2, 
   AlertTriangle,
   Loader2,
   Save,
-  ChevronLeft
+  ChevronLeft,
+  Check,
+  X,
+  Eye,
+  EyeOff
 } from "lucide-react";
 import Link from "next/link";
 
@@ -27,18 +31,50 @@ interface FormularioClienteProps {
 
 export default function FormularioCliente({ cliente }: FormularioClienteProps) {
   const [loading, setLoading] = useState(false);
+
+  // Estados controlados para que NO se borre nada si ocurre un error
+  const [nombre, setNombre] = useState(cliente?.nombre || "");
+  const [apellido, setApellido] = useState(cliente?.apellido || "");
+  const [correo, setCorreo] = useState(cliente?.correo || "");
+  const [telefono, setTelefono] = useState(cliente?.telefono || "");
+  const [passwordVal, setPasswordVal] = useState("");
+  const [verPassword, setVerPassword] = useState(false);
+
   const [mensaje, setMensaje] = useState<{ texto: string; tipo: "success" | "error" | null }>({
     texto: "",
     tipo: null,
   });
 
-  async function handleSubmit(formData: FormData) {
-    setLoading(true);
+  const evalPassword = validarPasswordFormal(passwordVal);
+
+  async function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
+    e.preventDefault(); // Evita que React/Next limpie los inputs al enviar
     setMensaje({ texto: "", tipo: null });
-    
-    // La acción 'saveCliente' ya contiene revalidatePath para limpiar el caché en el servidor
+
+    // Validar con la gramática formal S: obligatorio al crear o si se cambia en edición
+    if (!cliente || passwordVal.length > 0) {
+      const checkPass = validarPasswordFormal(passwordVal);
+      if (!checkPass.valid) {
+        setMensaje({
+          texto: `CONTRASEÑA INVÁLIDA (w ∉ S): ${checkPass.errores[0].toUpperCase()}`,
+          tipo: "error",
+        });
+        return;
+      }
+    }
+
+    setLoading(true);
+
+    const formData = new FormData();
+    if (cliente) formData.append("id_cliente", String(cliente.id_cliente));
+    formData.append("nombre", nombre);
+    formData.append("apellido", apellido);
+    formData.append("correo", correo);
+    formData.append("telefono", telefono);
+    formData.append("password", passwordVal);
+
     const res = await saveCliente(formData);
-    
+
     setLoading(false);
     if (res.success) {
       setMensaje({ 
@@ -46,10 +82,13 @@ export default function FormularioCliente({ cliente }: FormularioClienteProps) {
         tipo: "success" 
       });
 
-      // Si es un registro nuevo, reseteamos el formulario
+      // Solo limpiamos cuando el guardado fue exitoso
       if (!cliente) {
-        const form = document.getElementById("cliente-form") as HTMLFormElement;
-        if (form) form.reset();
+        setNombre("");
+        setApellido("");
+        setCorreo("");
+        setTelefono("");
+        setPasswordVal("");
       }
     } else {
       setMensaje({ 
@@ -84,11 +123,8 @@ export default function FormularioCliente({ cliente }: FormularioClienteProps) {
         </header>
 
         {/* ESTRUCTURA DEL FORMULARIO */}
-        <form id="cliente-form" action={handleSubmit} className="space-y-6">
+        <form id="cliente-form" onSubmit={handleSubmit} className="space-y-6">
           
-          {/* ID OCULTO */}
-          {cliente && <input type="hidden" name="id_cliente" value={cliente.id_cliente} />}
-
           <div className="bg-white border-2 border-black p-10 space-y-6 shadow-[16px_16px_0px_0px_rgba(0,0,0,1)]">
             
             {/* FILA 1: NOMBRE Y APELLIDO */}
@@ -101,7 +137,8 @@ export default function FormularioCliente({ cliente }: FormularioClienteProps) {
                   name="nombre" 
                   required 
                   type="text" 
-                  defaultValue={cliente?.nombre}
+                  value={nombre}
+                  onChange={(e) => setNombre(e.target.value)}
                   placeholder="EJ: JUAN"
                   className="w-full bg-slate-50 p-4 border border-slate-200 outline-none focus:bg-white focus:border-black font-black text-xs uppercase transition-all placeholder:text-slate-300 placeholder:font-mono"
                 />
@@ -114,7 +151,8 @@ export default function FormularioCliente({ cliente }: FormularioClienteProps) {
                 <input 
                   name="apellido" 
                   type="text" 
-                  defaultValue={cliente?.apellido}
+                  value={apellido}
+                  onChange={(e) => setApellido(e.target.value)}
                   placeholder="EJ: PEREZ"
                   className="w-full bg-slate-50 p-4 border border-slate-200 outline-none focus:bg-white focus:border-black font-black text-xs uppercase transition-all placeholder:text-slate-300 placeholder:font-mono"
                 />
@@ -130,7 +168,8 @@ export default function FormularioCliente({ cliente }: FormularioClienteProps) {
                 name="correo" 
                 required 
                 type="email" 
-                defaultValue={cliente?.correo}
+                value={correo}
+                onChange={(e) => setCorreo(e.target.value)}
                 placeholder="CLIENTE@MATT.BO"
                 className="w-full bg-slate-50 p-4 border border-slate-200 outline-none focus:bg-white focus:border-black font-black text-xs lowercase transition-all placeholder:text-slate-300 placeholder:font-mono"
               />
@@ -145,8 +184,9 @@ export default function FormularioCliente({ cliente }: FormularioClienteProps) {
                 <input 
                   name="telefono" 
                   type="text" 
-                  defaultValue={cliente?.telefono}
-                  placeholder="+591 ..."
+                  value={telefono}
+                  onChange={(e) => setTelefono(e.target.value)}
+                  placeholder="71234567"
                   className="w-full bg-slate-50 p-4 border border-slate-200 outline-none focus:bg-white focus:border-black font-black text-xs transition-all placeholder:text-slate-300 placeholder:font-mono"
                 />
               </div>
@@ -155,15 +195,70 @@ export default function FormularioCliente({ cliente }: FormularioClienteProps) {
                 <label className="flex items-center gap-2 text-[9px] font-black text-slate-400 uppercase tracking-widest ml-1">
                    <Lock size={10} /> 3.2 Contraseña
                 </label>
-                <input 
-                  name="password" 
-                  required={!cliente} 
-                  type="password" 
-                  placeholder="••••••••"
-                  className="w-full bg-slate-50 p-4 border border-slate-200 outline-none focus:bg-white focus:border-black font-black text-xs transition-all placeholder:text-slate-300"
-                />
+                <div className="relative">
+                  <input 
+                    name="password" 
+                    required={!cliente} 
+                    type={verPassword ? "text" : "password"}
+                    value={passwordVal}
+                    onChange={(e) => setPasswordVal(e.target.value)}
+                    placeholder="••••••••"
+                    className="w-full bg-slate-50 p-4 pr-11 border border-slate-200 outline-none focus:bg-white focus:border-black font-mono font-black text-xs transition-all placeholder:text-slate-300"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setVerPassword((v) => !v)}
+                    className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-500 hover:text-black transition-colors p-1"
+                    title={verPassword ? "Ocultar contraseña" : "Ver contraseña"}
+                  >
+                    {verPassword ? <EyeOff size={16} /> : <Eye size={16} />}
+                  </button>
+                </div>
               </div>
             </div>
+
+            {/* VALIDACIÓN FORMAL DEL LENGUAJE DE CONTRASEÑAS (S = L* ∩ {6 ≤ |w| ≤ 16}) */}
+            {passwordVal.length > 0 && (
+              <div className="bg-slate-50 border-2 border-black p-4 space-y-2">
+                <div className="flex items-center justify-between border-b border-slate-200 pb-1.5">
+                  <span className="text-[9px] font-black uppercase tracking-widest text-black">
+                    Teoría de Lenguajes // Validación w ∈ S
+                  </span>
+                  <span
+                    className={`text-[9px] font-black uppercase px-2 py-0.5 ${
+                      evalPassword.valid
+                        ? "bg-emerald-600 text-white"
+                        : "bg-amber-500 text-black"
+                    }`}
+                  >
+                    {evalPassword.valid ? "Cadena Válida" : "Incompleta"}
+                  </span>
+                </div>
+
+                <div className="space-y-1 pt-1">
+                  <ReglaPasswordItem
+                    ok={evalPassword.reglas.enAlfabeto}
+                    texto="Alfabeto Σ permitido (a-z, A-Z, 0-9, ! @ # $ % &)"
+                  />
+                  <ReglaPasswordItem
+                    ok={evalPassword.reglas.longitudValida}
+                    texto={`Longitud 6 ≤ n ≤ 16 (actual: ${passwordVal.length})`}
+                  />
+                  <ReglaPasswordItem
+                    ok={evalPassword.reglas.tieneMinuscula && evalPassword.reglas.tieneMayuscula}
+                    texto="Al menos 1 minúscula (a-z) y 1 mayúscula (A-Z)"
+                  />
+                  <ReglaPasswordItem
+                    ok={evalPassword.reglas.tieneDigito && evalPassword.reglas.tieneSimbolo}
+                    texto="Al menos 1 dígito (0-9) y 1 símbolo (! @ # $ % &)"
+                  />
+                  <ReglaPasswordItem
+                    ok={evalPassword.reglas.sinSecuenciasProhibidas}
+                    texto="Sin secuencias prohibidas ('123', 'abc', 'pass')"
+                  />
+                </div>
+              </div>
+            )}
           </div>
 
           {/* MENSAJES DE ESTADO */}
@@ -207,6 +302,15 @@ export default function FormularioCliente({ cliente }: FormularioClienteProps) {
           Matt Bolivia | Secure Database Terminal v2.1
         </footer>
       </div>
+    </div>
+  );
+}
+
+function ReglaPasswordItem({ ok, texto }: { ok: boolean; texto: string }) {
+  return (
+    <div className={`flex items-center gap-2 text-[10px] font-bold transition-colors ${ok ? "text-emerald-700" : "text-slate-400"}`}>
+      {ok ? <Check size={13} className="text-emerald-600 shrink-0" /> : <X size={13} className="text-slate-300 shrink-0" />}
+      <span>{texto}</span>
     </div>
   );
 }
