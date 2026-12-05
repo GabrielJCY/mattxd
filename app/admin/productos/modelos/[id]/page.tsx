@@ -1,8 +1,8 @@
 /**
 
- * --- CONFIGURACIÓN DE RENDERIZADO DINÁMICO ---
+- --- CONFIGURACIÓN DE RENDERIZADO DINÁMICO ---
 
- * force-dynamic: Evita que Next.js genere una versión estática de la página.
+- force-dynamic: Evita que Next.js genere una versión estática de la página.
 
  */
 
@@ -15,6 +15,8 @@ export const revalidate = 0;
 import { db } from "@/src/lib/db";
 
 import { addModelo, deleteModelo, updateModelo, uploadImagenProducto, deleteImagen } from "./actions";
+
+import { generarSKU, validarCodigoQR } from "@/src/lib/grammars/skuGrammar";
 
 import Link from "next/link";
 
@@ -34,7 +36,9 @@ import {
 
   Layers,
 
-  Palette
+  Palette,
+
+  Barcode
 
 } from "lucide-react";
 
@@ -46,11 +50,21 @@ export default async function ModelosPage({ params }: { params: Promise<{ id: st
 
 
 
-  // 1. Obtención de datos del producto
+  // 1. Obtención de datos del producto (incluyendo género y categoría para G_SKU)
 
   const resProd = await db.execute({
 
-    sql: "SELECT nombre FROM producto WHERE id_producto = ?",
+    sql: `
+
+      SELECT p.nombre, c.genero, c.nombre AS categoria_nombre
+
+      FROM producto p
+
+      LEFT JOIN categoria c ON p.id_categoria = c.id_categoria
+
+      WHERE p.id_producto = ?
+
+    `,
 
     args: [id],
 
@@ -98,7 +112,7 @@ export default async function ModelosPage({ params }: { params: Promise<{ id: st
 
 
 
-  // --- LÓGICA DE AGRUPACIÓN POR COLOR ---
+  // --- LÓGICA DE AGRUPACIÓN POR COLOR Y GENERACIÓN DE SKU FORMAL ---
 
   const variantesPorColor = variantesRaw.reduce((acc: any, curr: any) => {
 
@@ -106,7 +120,31 @@ export default async function ModelosPage({ params }: { params: Promise<{ id: st
 
     if (!acc[colorKey]) acc[colorKey] = [];
 
-    acc[colorKey].push(curr);
+    const skuFormal = generarSKU({
+
+      categoriaNombre: String(producto?.categoria_nombre || "ACC"),
+
+      genero: String(producto?.genero || "U"),
+
+      color: String(curr.color || ""),
+
+      talla: String(curr.talla || "UN"),
+
+      idModelo: Number(curr.id_modelo),
+
+    });
+
+    const validacionSku = validarCodigoQR(skuFormal);
+
+    acc[colorKey].push({
+
+      ...curr,
+
+      skuFormal,
+
+      skuValido: validacionSku.valid,
+
+    });
 
     return acc;
 
@@ -318,6 +356,8 @@ export default async function ModelosPage({ params }: { params: Promise<{ id: st
 
                       <tr className="bg-slate-50 text-[9px] font-black uppercase tracking-widest border-b-2 border-black">
 
+                        <th className="p-4 border-r border-black/10">SKU Formal (G_SKU)</th>
+
                         <th className="p-4 w-24 text-center border-r border-black/10">Talla</th>
 
                         <th className="p-4 w-32 border-r border-black/10">Precio (Bs)</th>
@@ -336,6 +376,26 @@ export default async function ModelosPage({ params }: { params: Promise<{ id: st
 
                         <tr key={String(v.id_modelo)} className="group hover:bg-slate-50 transition-colors">
 
+                          {/* SKU FORMAL */}
+
+                          <td className="p-2 border-r border-slate-100">
+
+                            <div className="flex items-center gap-2 px-2">
+
+                              <Barcode className="w-4 h-4 text-slate-400 shrink-0" />
+
+                              <span className="font-mono text-xs font-black tracking-wider bg-slate-100 border border-black px-2 py-1">
+
+                                {v.skuFormal}
+
+                              </span>
+
+                            </div>
+
+                          </td>
+
+
+
                           {/* TALLA */}
 
                           <td className="p-2 border-r border-slate-100 text-center">
@@ -351,10 +411,15 @@ export default async function ModelosPage({ params }: { params: Promise<{ id: st
                               <input 
 
                                 name="talla"
+
                                 type="text"
+
                                 minLength={1}
+
                                 maxLength={30}
+
                                 pattern="[A-Za-zÁÉÍÓÚÜÑáéíóúüñ ]+"
+
                                 title="Solo se permiten letras y espacios"
 
                                 defaultValue={String(v.talla)} 
@@ -422,7 +487,9 @@ export default async function ModelosPage({ params }: { params: Promise<{ id: st
                                   name="cantidad" 
 
                                   type="number"
+
                                   min="0"
+
                                   step="1"
 
                                   defaultValue="" 

@@ -6,12 +6,13 @@ import { motion, AnimatePresence } from "framer-motion";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Card, CardContent, CardHeader, CardDescription } from "@/components/ui/card";
-import { Loader2, ArrowLeft, User, Mail, Lock, Phone, CheckCircle2, AlertCircle, ArrowRight } from "lucide-react";
+import { Loader2, ArrowLeft, User, Mail, Lock, Phone, CheckCircle2, AlertCircle, ArrowRight, Check, X } from "lucide-react";
 import { MattLogo } from "@/components/matt-logo";
 import Link from "next/link";
 import { useSession } from "next-auth/react";
 import { useRouter } from "next/navigation";
 import { registrarNuevoCliente } from "./actions";
+import { validarPasswordFormal } from "@/src/lib/grammars/passwordGrammar";
 
 export default function RegisterPage() {
   const [mounted, setMounted] = useState(false);
@@ -22,7 +23,10 @@ export default function RegisterPage() {
   
   const { data: session, update } = useSession();
   const router = useRouter();
-  const { register, handleSubmit, setValue } = useForm();
+  const { register, handleSubmit, setValue, watch } = useForm();
+
+  const passwordActual = watch("password") || "";
+  const evalPassword = validarPasswordFormal(passwordActual);
 
   useEffect(() => {
     setMounted(true);
@@ -38,10 +42,7 @@ export default function RegisterPage() {
   const handleGoHome = async () => {
     setRedirecting(true);
     try {
-      // Intentamos refrescar el token en el cliente
       await update(); 
-      
-      // Usamos success=true para que el Middleware sepa que acabamos de terminar
       window.location.href = "/?success=true"; 
     } catch (e) {
       window.location.href = "/?success=true";
@@ -49,8 +50,18 @@ export default function RegisterPage() {
   };
 
   const onSubmit = async (data: any) => {
-    setLoading(true);
     setErrorMsg(null);
+
+    // Validación formal del lenguaje de contraseñas S (si no es cuenta de Google)
+    if (!session?.user) {
+      const checkPass = validarPasswordFormal(data.password || "");
+      if (!checkPass.valid) {
+        setErrorMsg(checkPass.errores[0]);
+        return;
+      }
+    }
+
+    setLoading(true);
     
     const formData = new FormData();
     formData.append("nombre", data.nombre.trim());
@@ -64,7 +75,6 @@ export default function RegisterPage() {
 
       if (res.success) {
         setIsSuccess(true);
-        // Disparamos el update preventivo
         update().then(() => router.refresh());
       } else {
         setErrorMsg(res.message || "Error al registrar cuenta");
@@ -173,9 +183,23 @@ export default function RegisterPage() {
                         type="password" 
                         disabled={!!session?.user}
                         placeholder={session?.user ? "GOOGLE AUTH" : "CONTRASEÑA"} 
-                        className="h-11 pl-10 rounded-xl border-white/5 bg-white/5 text-white text-[10px] font-bold tracking-widest uppercase disabled:opacity-20 transition-all placeholder:text-zinc-700" 
+                        className="h-11 pl-10 rounded-xl border-white/5 bg-white/5 text-white text-[10px] font-bold tracking-widest disabled:opacity-20 transition-all placeholder:text-zinc-700 placeholder:uppercase" 
                       />
                     </div>
+
+                    {/* INDICADOR FORMAL DEL LENGUAJE DE CONTRASEÑAS (S ⊂ Σ*) */}
+                    {!session?.user && passwordActual.length > 0 && (
+                      <div className="col-span-2 bg-white/[0.03] border border-white/10 rounded-xl p-3 space-y-1.5">
+                        <p className="text-[8px] font-black uppercase tracking-[0.2em] text-zinc-400 mb-1">
+                          Validación Formal (w ∈ S)
+                        </p>
+                        <ReglaItem ok={evalPassword.reglas.enAlfabeto} texto="Alfabeto Σ válido (letras, dígitos y ! @ # $ % &)" />
+                        <ReglaItem ok={evalPassword.reglas.longitudValida} texto="Longitud entre 6 y 16 caracteres" />
+                        <ReglaItem ok={evalPassword.reglas.tieneMinuscula && evalPassword.reglas.tieneMayuscula} texto="Al menos 1 minúscula (a-z) y 1 mayúscula (A-Z)" />
+                        <ReglaItem ok={evalPassword.reglas.tieneDigito && evalPassword.reglas.tieneSimbolo} texto="Al menos 1 dígito (0-9) y 1 símbolo (!@#$%&)" />
+                        <ReglaItem ok={evalPassword.reglas.sinSecuenciasProhibidas} texto="Sin secuencias prohibidas ('123', 'abc', 'pass')" />
+                      </div>
+                    )}
 
                     <AnimatePresence>
                       {errorMsg && (
@@ -184,8 +208,8 @@ export default function RegisterPage() {
                           animate={{ opacity: 1, height: "auto" }}
                           className="col-span-2 flex items-center gap-2 bg-red-500/10 border border-red-500/20 p-3 rounded-xl text-red-500 text-[9px] font-bold uppercase tracking-wider mb-2"
                         >
-                          <AlertCircle size={14} />
-                          {errorMsg}
+                          <AlertCircle size={14} className="shrink-0" />
+                          <span>{errorMsg}</span>
                         </motion.div>
                       )}
                     </AnimatePresence>
@@ -246,6 +270,15 @@ export default function RegisterPage() {
           </AnimatePresence>
         </Card>
       </motion.div>
+    </div>
+  );
+}
+
+function ReglaItem({ ok, texto }: { ok: boolean; texto: string }) {
+  return (
+    <div className={`flex items-center gap-2 text-[9px] font-bold transition-colors ${ok ? "text-emerald-400" : "text-zinc-500"}`}>
+      {ok ? <Check size={12} className="shrink-0" /> : <X size={12} className="shrink-0" />}
+      <span>{texto}</span>
     </div>
   );
 }
